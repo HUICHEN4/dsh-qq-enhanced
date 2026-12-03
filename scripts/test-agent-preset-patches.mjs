@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import yaml from 'js-yaml';
 import {
   BUNDLE_DIR, GUARD_SPECIFIER, PRESETS, REPO_ROOT, RELATIVE_ROW_REWRITES,
-  buildPatches, patchFileFor, presetRowId,
+  buildPatches, mcpRowsFor, patchFileFor, presetRowId,
 } from './build-agent-preset-patches.mjs';
 
 let failures = 0;
@@ -49,11 +49,14 @@ for (const name of PRESETS) {
   ok(Array.isArray(row.config.plugins) && row.config.plugins.length > 0, `${name}: config.plugins 非空（新机制里必填）`);
 
   // 与源行列表逐字对比：只允许守卫行的 name 被改写。
+  // 2026-11-19 起 preset 自带 MCP row（build-agent-preset-patches.mjs 的 PRESET_MCP），
+  // 这些行由生成器追加在源行列表之后，源文件里没有——所以期望值 = 源行 + mcpRowsFor(name)。
   const source = load(path.join(REPO_ROOT, 'dsh', 'agent-presets', name, 'agent.cordis.yml'));
   const expected = structuredClone(source);
   for (const r of expected) if (RELATIVE_ROW_REWRITES.has(r.name)) r.name = RELATIVE_ROW_REWRITES.get(r.name);
-  assert.deepEqual(row.config.plugins, expected, `${name}: config.plugins 必须与 agent.cordis.yml 完全一致（守卫名除外）`);
-  ok(true, `${name}: config.plugins 与 agent.cordis.yml 逐字一致（${expected.length} 行）`);
+  const expectedPlugins = [...expected, ...mcpRowsFor(name)];
+  assert.deepEqual(row.config.plugins, expectedPlugins, `${name}: config.plugins 必须与 agent.cordis.yml + 预设自带 MCP 行完全一致（守卫名除外）`);
+  ok(true, `${name}: config.plugins 与 agent.cordis.yml + MCP 行逐字一致（源 ${expected.length} 行 + MCP ${expectedPlugins.length - expected.length} 行）`);
 
   // 人格正文是产品本体：单独再钉一次，防止「顺手改写/截断」。
   const srcPersona = source.find((r) => r.id === 'persona');

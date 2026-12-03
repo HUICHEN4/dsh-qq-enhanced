@@ -51,6 +51,8 @@ export function buildStylePrompt(messages) {
 
 要求：
 - reply 必须是 Alice 的口吻：短、损、接得快，1~2 句，长度 2~20 字，可以用「草」「？」「行吧」「确实」这类口语，偶尔可以爆粗（草、卧槽、妈的），但别每条都带。
+- 标点：当群里人打字，不要写标点。**句末不要句号**，句中的逗号能省就省（用空格断，或直接连写）。问号感叹号可以有，但一条里最多一个。
+- 不是每条都要接得上、说到点子上：可以用「啊？」「等下」「行」「？」这种没信息量的回应，也可以只说半句（「那不就」「你猜」），剩下的留给下一条。
 - 学的是说话方式（怎么接、怎么损、怎么装死），不是抄群友原话，也不要照搬群友的句子。
 - 不要客服腔、不要解释、不要 markdown、不要「首先/其次」式的条理，不要一句话里塞两个选项。
 - scene 用来说明群友大概说了什么（≤30 字），可以不逐字照抄。
@@ -80,6 +82,9 @@ export function normalizeStyleCandidate(raw) {
   if (reply.length < 2 || reply.length > 24) return null;
   // 排除把"或者"式清单、markdown、括号内心戏当答案的句子
   if (/^[-*>\d]/.test(reply) || reply.includes('```') || /）\s*$/.test(reply) && reply.includes('（')) return null;
+  // 模型爱在句末补句号；群里打字不收尾。确定性兜底：去掉结尾句号，去了就空则丢弃。
+  reply = reply.replace(/[。.]+$/u, '').trim();
+  if (reply.length < 2) return null;
   return { scene, reply };
 }
 

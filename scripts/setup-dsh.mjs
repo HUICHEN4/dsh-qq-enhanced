@@ -137,37 +137,15 @@ function reportLegacyPresetDir() {
   }
 }
 
-function yamlSingleQuote(s) {
-  return `'${String(s).replace(/'/g, "''")}'`;
-}
-
 // 由桥接托管的 MCP 条目 id：脚本对这三个 id 拥有所有权，可安全地按 id 增删。
 const MANAGED_MCP_IDS = ['mcp-snowluma', 'mcp-snowluma-host', 'mcp-web-search-safe'];
 
 function mcpEntries() {
-  const node = process.execPath;
-  const servers = {
-    'mcp-snowluma': { serverName: 'snowluma', script: path.join(REPO_ROOT, 'src', 'mcp-snowluma-safe.js'), toolCallTimeoutMs: 725000 },
-    'mcp-snowluma-host': { serverName: 'snowluma-host', script: path.join(REPO_ROOT, 'src', 'mcp-host-server.js') },
-    'mcp-web-search-safe': { serverName: 'web-search-safe', script: path.join(REPO_ROOT, 'src', 'mcp-web-search-safe.js') },
-  };
-  let out = '# === qq-bridge MCP BEGIN ===\n';
-  out += '# 由 scripts/setup-dsh.mjs 维护；这段区块会被整体替换，请勿手工编辑内部条目。\n';
-  for (const [id, s] of Object.entries(servers)) {
-    out += `- insert:\n`;
-    out += `    - id: ${id}\n`;
-    out += `      name: '@deepseek-ai/dsh-mcp-client'\n`;
-    out += `      config:\n`;
-    out += `        serverName: ${s.serverName}\n`;
-    out += `        transport: stdio\n`;
-    out += `        command: ${yamlSingleQuote(node)}\n`;
-    out += `        args:\n`;
-    out += `          - ${yamlSingleQuote(s.script)}\n`;
-    // qq_wait_for_messages 最长可等 10 分钟；DSH 默认 60s 会提前掐断工具调用。
-    if (s.toolCallTimeoutMs) out += `        toolCallTimeoutMs: ${s.toolCallTimeoutMs}\n`;
-  }
-  out += '# === qq-bridge MCP END ===\n';
-  return out;
+  // 2026-11-19 起 MCP server 不再挂在 Host 层（所有预设都会背上它们的工具定义，约 5K token/轮），
+  // 改为由 preset 自带：见 build-agent-preset-patches.mjs 的 MCP_SERVERS / PRESET_MCP。
+  // 这里保留空实现 + MANAGED_MCP_IDS，作用是下次 setup 运行时会**清掉**旧版本写进
+  // cordis.patch.yml 的三个 Host 级 MCP 条目，避免它们和 preset 内的同名 server 重复。
+  return '';
 }
 
 function prepareCordisPatch() {

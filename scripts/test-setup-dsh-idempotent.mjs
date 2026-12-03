@@ -68,16 +68,16 @@ runSetup('第 2 次运行');
 
 const finalPatch = fs.readFileSync(path.join(tmpHome, 'profiles', 'web', 'cordis.patch.yml'), 'utf8');
 
-// 断言 1：每个托管 id 恰好出现一次
+// 断言 1：托管 id 已被彻底清理（2026-11-19 起 MCP server 由 preset 自带，Host 层不再写这三条）
 let failed = 0;
 for (const id of ['mcp-snowluma', 'mcp-snowluma-host', 'mcp-web-search-safe']) {
   const n = finalPatch.split('\n').filter((l) => new RegExp(`^\\s*-\\s*id:\\s*${id}\\s*$`).test(l)).length;
-  const ok = n === 1;
+  const ok = n === 0;
   if (!ok) failed += 1;
-  console.log(`${ok ? '✅' : '❌'} id ${id} 出现 ${n} 次（期望 1）`);
+  console.log(`${ok ? '✅' : '❌'} id ${id} 出现 ${n} 次（期望 0，由 preset 自带）`);
 }
 
-// 断言 2：旧路径已被替换为本仓库路径
+// 断言 2：旧路径已被清除（连同条目一起删）
 const hasOldPath = finalPatch.includes('old/path/');
 console.log(`${hasOldPath ? '❌' : '✅'} 旧脚本路径已清除（old/path 出现=${hasOldPath}）`);
 if (hasOldPath) failed += 1;

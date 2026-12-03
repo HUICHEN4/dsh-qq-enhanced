@@ -26,6 +26,7 @@
 | [guides/LONG_RUNNING.md](guides/LONG_RUNNING.md) | 长期运行：什么时候换会话、怎么换、换前怎么交接记忆、成本怎么算、备份哪些文件 | ✅ 2026-11-12 新增 |
 | [guides/CONTEXT_COMPRESSION.md](guides/CONTEXT_COMPRESSION.md) | 上下文压缩：桥接 compact 与 DSH 侧压缩的分工、billion-context 怎么配、锯齿曲线怎么读 | ✅ 2026-11-12 新增 |
 | [guides/TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) | 新手排障：连不上 QQ、不唤醒、一轮很多步、花钱快、复读、配置不生效、控制台打不开、数据在哪 | ✅ 2026-11-12 新增 |
+| [release/RELEASE_NOTES_v1.1.4.md](release/RELEASE_NOTES_v1.1.4.md) |
 | [release/RELEASE_NOTES_v1.1.3.md](release/RELEASE_NOTES_v1.1.3.md) | v1.1.3：人格提示词瘦身、唤醒带上「你最近说过」、等待预算记账修复、发布卫生 | ✅ |
 | [release/POST_v1.1.3.md](release/POST_v1.1.3.md) | 发布帖草稿（简介/装法/已知限制），对外发布时直接用 | ✅ |
 | [guides/TOKEN_USAGE_CONSOLE.md](guides/TOKEN_USAGE_CONSOLE.md) | 控制台「令牌与花费」看板：数据来源、计价口径（峰谷分时）、API、配置 | ✅ |

@@ -49,6 +49,55 @@ export const RELATIVE_ROW_REWRITES = new Map([
   ['./qq-approval-gate.mjs', 'qq-agent-presets/qq-approval-gate.mjs'],
 ]);
 
+/**
+ * 由 preset 作用域自带的 MCP server（2026-11-19 起，不再挂在 Host 层）。
+ *
+ * 背景：这三个 server 原先由 scripts/setup-dsh.mjs 写进 profile 的 Host 层，结果所有预设
+ * （包括桌面 standard）都背着它们的工具定义（约 5K token/轮）。dsh-mcp-client 的 README
+ * 明确支持放进 Agent 作用域（「Independent Agent scopes may reuse the same namespace」），
+ * 因此改成「谁用谁带」：只有 QQ 聊天预设自带 snowluma + web-search-safe。
+ */
+const MCP_SERVERS = {
+  snowluma: {
+    id: 'mcp-snowluma',
+    serverName: 'snowluma',
+    script: ['src', 'mcp-snowluma-safe.js'],
+    // qq_wait_for_messages 最长等 10 分钟；DSH 默认 60s 会提前掐断工具调用。
+    toolCallTimeoutMs: 725000,
+  },
+  'snowluma-host': {
+    id: 'mcp-snowluma-host',
+    serverName: 'snowluma-host',
+    script: ['src', 'mcp-host-server.js'],
+  },
+  'web-search-safe': {
+    id: 'mcp-web-search-safe',
+    serverName: 'web-search-safe',
+    script: ['src', 'mcp-web-search-safe.js'],
+  },
+};
+
+/** 每个 preset 自带哪些 MCP server（键是 MCP_SERVERS 的键）；未列出的 preset 不带任何 MCP。 */
+const PRESET_MCP = {
+  'qq-chat': ['snowluma', 'web-search-safe'],
+  'qq-chat-v2': ['snowluma', 'web-search-safe'],
+};
+
+/** 生成某个 preset 需要的 @deepseek-ai/dsh-mcp-client 行。 */
+export function mcpRowsFor(preset) {
+  return (PRESET_MCP[preset] ?? []).map((key) => {
+    const server = MCP_SERVERS[key];
+    const config = {
+      serverName: server.serverName,
+      transport: 'stdio',
+      command: process.execPath,
+      args: [path.join(REPO_ROOT, ...server.script)],
+    };
+    if (server.toolCallTimeoutMs) config.toolCallTimeoutMs = server.toolCallTimeoutMs;
+    return { id: server.id, name: '@deepseek-ai/dsh-mcp-client', config };
+  });
+}
+
 export const BUNDLE_DIR = path.join(REPO_ROOT, 'plugins', 'qq-agent-presets');
 export function patchFileFor(name) {
   return path.join(BUNDLE_DIR, 'presets', `${name}.patch.yml`);
@@ -119,7 +168,11 @@ export function renderPatch(name) {
   for (const field of ['name', 'description', 'order']) {
     if (meta[field] === undefined) throw new Error(`${name}: preset.yml 缺少 ${field}`);
   }
-  const plugins = normalizeRows(readYaml(path.join(dir, 'agent.cordis.yml')), name);
+  // MCP 行挂在 preset 自己的 plugins 列表里（行 id 由 mcpRowsFor 固定，和源文件里的 id 不重复）。
+  const plugins = [
+    ...normalizeRows(readYaml(path.join(dir, 'agent.cordis.yml')), name),
+    ...mcpRowsFor(name),
+  ];
   const row = {
     id: presetRowId(name),
     name: '@deepseek-ai/dsh-agent-preset',

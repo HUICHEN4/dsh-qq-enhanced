@@ -87,10 +87,7 @@ const LOCAL_EXECUTION_TOOLS = [
   'plugin_manager',
   'schedule_create', 'schedule_list', 'schedule_edit', 'schedule_view',
   // 0.2.2 新增对账（从安装包 app.asar 抽出的真实工具名）
-  'ops_bash', 'ops_discover_tools', 'ops_glob', 'ops_grep', 'ops_inspect_local_file',
-  'ops_read_files', 'ops_result', 'ops_read_pdf', 'ops_read_docx', 'ops_read_table',
-  'ops_replace', 'ops_write_file', 'ops_edit_file', 'ops_diff', 'ops_stat', 'ops_copy',
-  'ops_move', 'ops_remove',
+  // 注：dsh-ops 的 ops_* 全家已于 2026-11-26 删除——该插件因口碑早已卸载，永不再注册。
   'terminal_open', 'terminal_close', 'terminal_list', 'terminal_read', 'terminal_send', 'terminal_signal',
   'session_search', 'session_trace', 'session_event_read', 'session_event_search', 'session_event_trace',
   'create_worktree', 'apply_patch', 'read_file', 'plugin_market', 'wait_agent',

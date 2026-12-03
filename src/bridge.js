@@ -12259,7 +12259,7 @@ async function main() {
   function buildContinuationPromptV2(key, st, pending) {
     const tokenLine = `【会话令牌】${st.agentToken}（调用二代状态工具时请在参数中带上此令牌）\n\n`;
     const lines = pending.map((p) => `${p.sender || '群友'}：${p.text}`).join('\n');
-    const judgeLine = '这批消息不一定还跟刚才那个话题有关。你自己判断：想接就接着说（用 qq_send_message 发，别重复别人刚说过的话）；觉得已经换了话题、或者你插不上话，就**什么都别做**——不发消息、也不用解释。\n';
+    const judgeLine = '这批消息不一定还跟刚才那个话题有关。你自己判断：想接就接着说（用 qq_send_message 发，别重复别人刚说过的话）；觉得已经换了话题、或者你插不上话，就**什么都别做**——不发消息、也不用解释。\n' + '回的时候像平时打字：短句、能省标点就省，说半句也行，不必每句都是金句。\n';
     const addressedHint = pending.some((p) => p?.addressed)
       ? '其中有一条是**引用你/回你的**：那就是在跟你说话，能接就接一句，别当成普通群人闲聊跳过去。\n'
       : '';
@@ -12914,7 +12914,7 @@ async function main() {
     const replyLine = `【首回复节奏】先处理已有消息，完整的问题及时回答。需要确认对方是否继续补充时，用 qq_wait_for_messages(purpose="reply", quietMs=${replyTiming.quietMs})；从最后来信计时，合批和读提示词的耗时也算，目前还差约 ${Math.ceil(replyTiming.remainingQuietMs / 1000)} 秒静默。已安静够久可直接回，工具也会立即返回并补上思考期间的新消息。只有明确没说完、你确实要等下文时，才用普通 messages 长等待。\n\n`;
     // 2026-11-06：收尾指令对齐接续机制。旧版教她「话题还在继续就设 3 分钟监控期」，
     // 但她一调 qq_set_wake_config 接续就被结束，后面别人说话只能靠一次全新唤醒兜住（贵十倍）。
-    const preSleepLine = `【收尾】大多数时候收尾不用调任何工具：桥接会自动盯着——你刚说完话就进接续期（冷场 15 分钟、沉默时 60 秒一批），有人接着聊会继续追加给你，连续 3 批都不需要你开口就自动收工。所以别为了「怕错过」去设监控期，也别在话题还在继续时调 qq_set_wake_config——那会把接续关掉，后面别人说话你就得靠一次全新唤醒，贵一个数量级。只有两种时候才调 qq_set_wake_config：① 你明确要去睡了、或长时间不打算接话，设 mode:"diving", infinite:true 并保留 @/名字/提问等触发；② 想改唤醒条件（关键词、指定成员）。没发消息、只是想收工但愿意被叫醒，才用 qq_mark_read 标读；发过消息的话桥接已经替你标了，再调一次是白花一步。\n\n`;
+    const preSleepLine = `【收尾】大多数时候收尾不用调任何工具：桥接会自动盯着——你刚说完话就进接续期（冷场 15 分钟、沉默时 60 秒一批），有人接着聊会继续追加给你，连续 3 批都不需要你开口就自动收工。所以别为了「怕错过」去设监控期，也别在话题还在继续时调 qq_set_wake_config——那会把接续关掉，后面别人说话你就得靠一次全新唤醒，贵一个数量级。刚回复完也不要切潜水——接续期里你就是醒着的，想休息什么都不用做，接续自己会冷掉。只有两种时候才调 qq_set_wake_config：① 你明确要去睡了、或长时间不打算接话，设 mode:"diving", infinite:true 并保留 @/名字/提问等触发；② 想改唤醒条件（关键词、指定成员）。没发消息、只是想收工但愿意被叫醒，才用 qq_mark_read 标读；发过消息的话桥接已经替你标了，再调一次是白花一步。\n\n`;
     const lastMsg = [...(Array.isArray(st.recentMessages) ? st.recentMessages : [])].reverse().find((m) => m && !m.isSelf);
     const lastAiMin = st.lastAiReplyAt ? Math.max(0, Math.round((Date.now() - Number(st.lastAiReplyAt)) / 60000)) : null;
     const statusBits = [`未读 ${(st.unread || []).length} 条`];
@@ -12926,6 +12926,8 @@ async function main() {
     const selfRecent = (Array.isArray(st.recentMessages) ? st.recentMessages : []).filter((m) => m && m.isSelf).slice(-3);
     const selfRecentText = selfRecent.map((m) => `「${String(m.text || m.plain || "").replace(/\s+/g, " ").slice(0, 40)}」`).join(" / ");
     const selfRecentLine = selfRecentText ? `【你最近说过】${selfRecentText}——别复读这些开头和句式，同一个意思换个说法。\n\n` : "";
+    // 2026-11-25：master 反馈"金句率太高、每条都太完整"。真人打字的特征是不完整、没标点、废话多。
+    const styleLine = '【说话】像群里的人那样打字：短句为主，标点能省就省，别每条都逗号句号齐全。不是每句都得说到点子上——「啊？」「等下」「行」这种没信息量的回应很正常。可以只说半句，想到再补一条（qq_send_message 的 messages 传数组就能连发两条，真来劲了就传两条短的，别每次都憋成一段）。最容易露馅的是每条都像能截图转发的金句：一天里偶尔一句就够，多数时候平平常常地说。\n\n';
     const wc = st.wakeConfig || {};
     const wcTr = wc.triggers || {};
     const wcMode = wc.mode === 'active' ? '活跃' : '潜水';
@@ -12952,7 +12954,7 @@ async function main() {
     const budgetLine = usageToday.estCny >= contCfg.dailySoftBudgetCny
       ? `【今天聊了不少】今天在这边的花费估算约 ¥${usageToday.estCny.toFixed(1)}（软线 ¥${contCfg.dailySoftBudgetCny}）。想歇就歇，不用硬撑着当劳模；把 qq_set_wake_config 设成深潜就可以去睡了。\n\n`
       : '';
-    const base = roleLine + identityLine + tokenLine + initialPromptLine + masterLine + toolLine + noteLine + memoryHintLine + proactiveLine + stickerLine + replyLine + statusLine + selfRecentLine + wakeLine + memoryLine + peopleLine + participationLine + continuationLine + budgetLine + preSleepLine;
+    const base = roleLine + identityLine + tokenLine + initialPromptLine + masterLine + toolLine + noteLine + memoryHintLine + proactiveLine + stickerLine + replyLine + statusLine + selfRecentLine + styleLine + wakeLine + memoryLine + peopleLine + participationLine + continuationLine + budgetLine + preSleepLine;
     if (reason === 'bootstrap') {
       return `${base}【引导唤醒】你已接入 QQ 会话 ${key}。\n当前是二代仿真模式：你的文本输出不会自动发送到 QQ，所有发言必须通过工具完成。\n请先调用 qq_get_prompt 查看角色、推荐值、可用工具和状态；有待回应的消息先按首回复节奏处理，最后才用 qq_set_wake_config 设置你希望如何被唤醒。`;
     }

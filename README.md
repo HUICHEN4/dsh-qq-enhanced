@@ -4,7 +4,7 @@
 [![release](https://img.shields.io/github/v/release/HUICHEN4/dsh-qq-enhanced)](https://github.com/HUICHEN4/dsh-qq-enhanced/releases)
 [![audit](https://github.com/HUICHEN4/dsh-qq-enhanced/actions/workflows/audit.yml/badge.svg)](https://github.com/HUICHEN4/dsh-qq-enhanced/actions/workflows/audit.yml)
 
-**支持系统：Windows · macOS · Linux**（qq-bridge-enhanced v1.1.3 · 仓库 <https://github.com/HUICHEN4/dsh-qq-enhanced>）
+**支持系统：Windows · macOS · Linux**（qq-bridge-enhanced v1.1.4 · 仓库 <https://github.com/HUICHEN4/dsh-qq-enhanced>）
 
 **English**: [README.en.md](README.en.md) | **中文**: [README.md](README.md)
 
@@ -42,7 +42,7 @@ DSH 会自己拉仓库、装依赖、检查 Node / QQ 后端，缺什么直接�
 不用懂 GitHub，也不用会看日志。**把下面整段复制给你本地的 DSH（也就是你的 Alice）**，把第一行换成你遇到的情况：
 
 ````text
-我在用 https://github.com/HUICHEN4/dsh-qq-enhanced （qq-bridge-enhanced v1.1.3），遇到一个问题：
+我在用 https://github.com/HUICHEN4/dsh-qq-enhanced （qq-bridge-enhanced v1.1.4），遇到一个问题：
 <一句话写清楚，比如「桥接显示运行中，但 QQ 发消息没反应」>
 
 请你帮我把它变成一份能直接提交的 issue：
@@ -64,7 +64,7 @@ DSH 会自己拉仓库、装依赖、检查 Node / QQ 后端，缺什么直接�
 
 ---
 
-## 🆕 增强版（qq-bridge-enhanced v1.1.3）—— 支持 Windows、macOS、Linux
+## 🆕 增强版（qq-bridge-enhanced v1.1.4）—— 支持 Windows、macOS、Linux
 
 > 本仓库（<https://github.com/HUICHEN4/dsh-qq-enhanced>）承接 [h-D-ACE/dsh-qq](https://github.com/h-D-ACE/dsh-qq) 的 qq-bridge-enhanced v1.1.2，再往上是 [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) v0.2.0-r3（来源与授权见 [NOTICE.md](NOTICE.md)），已合并上游 r4 的修复。
 > 原版的全部功能（消息桥接、多群白名单、reserved2 二代仿真、QQ 自主工具、人格、控制台、安全守卫、令牌统计、MCP、SnowLuma 健康检查）保持不变；
@@ -99,6 +99,9 @@ DSH 会自己拉仓库、装依赖、检查 Node / QQ 后端，缺什么直接�
 | 人格提示词瘦身（v1.1.3） | 【反 AI 味】【保持主体性】【被吐槽时别炸毛】【话说得像人】【该说/不该说】合并成【像人】【立场】两块，删掉互相打架和重复的规则：同一段从 1,647 字降到 865 字 | [roles/README.md](roles/README.md) |
 | 唤醒自带最近发言（v1.1.3） | 每次唤醒在提示里附上最近 3 条自己发过的话，让 AI 自己避开复读同一个开头和句式 | 同上 |
 | 等待预算修复（v1.1.3） | 被权限拦掉的等待不再消耗本轮额度；额度仍是每轮最多 2 次 / 90 秒，`purpose=reply` 的短静默不受限 | [CONFIGURATION.md](docs/guides/CONFIGURATION.md) |
+| 预设自带 MCP（v1.1.4） | MCP server 从 profile 的 Host 层挪进聊天预设：只有 `qq-chat` / `qq-chat-v2` 带 snowluma 与 web-search-safe，其它预设不再背它们的工具定义（约 5K token/轮）；`setup-dsh.mjs` 顺手清掉旧版写进 Host 层的三条 | [DSH_020_ADAPTATION.md](docs/guides/DSH_020_ADAPTATION.md) |
+| 工具名对账（v1.1.4） | 删掉 dsh-ops 的 19 个悬空 `ops_*` 名（插件早已卸载，留着只让限制静默失效）；可选名单改成从守卫模块导入一份；`memory_digest` 进无害白名单 | [CHANGELOG.md](CHANGELOG.md) |
+| 说话更像群里打字（v1.1.4） | 采样提示要求句末不写句号、逗号能省就省，允许没信息量的回应和半句；唤醒提示新增【说话】段；示例人格新增「接话别用否定开头」 | [CHANGELOG.md](CHANGELOG.md) |
 | 发布卫生（v1.1.3） | `config.json` 不再入库（只留 `config.example.json`）；启动脚本里写死的本机路径改成按脚本位置推算；`interface-platform`、`plugins/qq-mode-console` 版本号与主包对齐 | [PUBLISHING.md](docs/release/PUBLISHING.md) |
 
 ### 部署（无窗口版）

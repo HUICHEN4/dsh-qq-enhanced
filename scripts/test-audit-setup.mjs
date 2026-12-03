@@ -57,11 +57,13 @@ try {
       assert.equal(result.status, 0, result.stderr || result.error?.message);
       const doc = yaml.load(fs.readFileSync(f.patchFile, 'utf8'));
       const entries = doc.flatMap((op) => op.insert || []);
+      // 用户行原样保留：包括 config 里嵌套的 id: mcp-snowluma-host——那是用户数据，不是 Host 层条目。
       assert.deepEqual(entries.find((entry) => entry.id === 'custom'), originalCustom);
+      // 2026-11-19 起 MCP server 由 preset 自带（PRESET_MCP），Host 层不再写这三条；
+      // setup 的职责只剩「把旧版本写进去的删干净」，且重复运行不得把它们加回来。
       for (const id of ['mcp-snowluma', 'mcp-snowluma-host', 'mcp-web-search-safe']) {
-        assert.equal(entries.filter((entry) => entry.id === id).length, 1, `${id} duplicate`);
+        assert.equal(entries.filter((entry) => entry.id === id).length, 0, `${id} 不应残留 Host 层条目`);
       }
-      assert.equal(entries.find((entry) => entry.id === 'mcp-snowluma').config.toolCallTimeoutMs, 725000);
     }
     const pkg = JSON.parse(fs.readFileSync(path.join(f.home, 'profiles/web/package.json')));
     assert.equal(pkg.dependencies.existing, '1.0.0');

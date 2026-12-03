@@ -142,6 +142,28 @@ export function extractDynamicNames(text, source, add, prefix = discoverDynamicP
   }
 }
 
+/**
+ * 扫一个包目录：先抽字面量名字，再按包声明的 `TOOL_PREFIX` 补全运行期拼出的名字。
+ * 两遍都做——DSH 自带包（dsh-ops 的 `ops_*`）与 profile bundle 走同一条路径，
+ * 否则自带包里的动态工具名会被误判成「拼错的假名」。
+ */
+function scanPackageDir(pkgDir, name, add) {
+  const texts = [];
+  for (const f of walkFiles(pkgDir)) {
+    const isJs = /\.(js|mjs|cjs)$/.test(f) || f.endsWith('.d.ts');
+    const isPatch = /\.patch\.ya?ml$/.test(f);
+    if (!isJs && !isPatch) continue;
+    let text = '';
+    try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    texts.push(text);
+    if (isJs) extractFromSource(text, name, add);
+    else extractFromPatch(text, name, add);
+  }
+  const prefix = texts.map(discoverDynamicPrefix).find(Boolean);
+  if (prefix) for (const text of texts) extractDynamicNames(text, name, add, prefix);
+  return texts.length;
+}
+
 /** 从 YAML patch 里抽取配置化的工具名。 */
 function extractFromPatch(text, source, add) {
   for (const m of text.matchAll(/^\s*(?:-\s*)?toolName:\s*([^\s#]+)\s*$/gm)) {
@@ -189,12 +211,7 @@ export function collectDshToolNames({ packagesDir, pluginDirs } = {}) {
       if (filter && !filter.test(e.name)) continue;
       const pkgDir = path.join(dir, e.name);
       packages.push(e.name);
-      for (const f of walkFiles(pkgDir)) {
-        let text = '';
-        try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
-        if (/\.(js|mjs|cjs)$/.test(f) || f.endsWith('.d.ts')) extractFromSource(text, e.name, add);
-        else if (/\.patch\.ya?ml$/.test(f)) extractFromPatch(text, e.name, add);
-      }
+      scanPackageDir(pkgDir, e.name, add);
     }
     if (filter) dshDiskNames = names.size - before;
   }
@@ -204,21 +221,7 @@ export function collectDshToolNames({ packagesDir, pluginDirs } = {}) {
   // （dsh-ops 的 ops_* 是 `publicToolName()` 运行时拼的，字面量扫不到）。
   for (const { name, dir } of dshBundleDirs()) {
     packages.push(name);
-    const texts = [];
-    for (const f of walkFiles(dir)) {
-      const isJs = /\.(js|mjs|cjs)$/.test(f) || f.endsWith('.d.ts');
-      const isPatch = /\.patch\.ya?ml$/.test(f);
-      if (!isJs && !isPatch) continue;
-      let text = '';
-      try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
-      texts.push(text);
-      if (isJs) extractFromSource(text, name, add);
-      else extractFromPatch(text, name, add);
-    }
-    const prefix = texts.map(discoverDynamicPrefix).find(Boolean);
-    if (prefix) {
-      for (const text of texts) extractDynamicNames(text, name, add, prefix);
-    }
+    scanPackageDir(dir, name, add);
   }
 
   let origin = 'disk';
@@ -297,4 +300,8 @@ export function dshToolNameSet(options) {
 export const DANGER_TOOL_RE = /(pwsh|bash|shell|exec|spawn|process|terminal|pty|read|write|edit|file|fs_|glob|grep|patch|str_replace|subagent|agent_|teammate|workflow|ralph|job|skill|present|goal|plan|todo|memory|snapshot|rollback|incident|plugin|cordis|dsh_|dev_|import|install|reload|inject|stage|config|workspace|session|export|office|slash|command|schedule|voice|speech|team|mcp_resource)/;
 
 /** 明确无害、允许出现在仿真会话 schema 里的模型侧工具。 */
-export const SAFE_MODEL_TOOLS = new Set(['ask_user_question', 'todo_write', 'compress']);
+export const SAFE_MODEL_TOOLS = new Set([
+  'ask_user_question', 'todo_write', 'compress',
+  // 2026-11-26：memory_digest 只读对话、产出候选，不写记忆文件。
+  'memory_digest',
+]);

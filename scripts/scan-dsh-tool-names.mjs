@@ -35,12 +35,12 @@ const onlyFlag = process.argv.includes('--missing');
 console.log(`DSH 包来源：${origin === 'asar' ? `asar ${dshAsarPath()}` : dshPackagesDir()}`);
 console.log(`扫描包数：${packages.length}；抽到工具名候选：${sorted.length}\n`);
 
-/** 可选 bundle / 旧别名：未安装时名字确实不存在，但守卫保留它们是故意的（装上即生效）。 */
-const OPTIONAL_BUNDLE_TOOL_NAMES = new Set([
-  'dsh_snapshot', 'dsh_rollback', 'incident_resolved',
-  'subagent_codex', 'subagent_claude_code',
-  'read_file',
-]);
+/**
+ * 可选 bundle / 旧别名：未安装时名字确实不存在，但守卫保留它们是故意的（装上即生效）。
+ * 名单从守卫模块导入（单一权威），别在这里抄第二份——2026-11-26 就因为抄了旧副本,
+ * 漏掉 dsh-ops 的 ops_* 全家而误报 19 个「假名」。
+ */
+const OPTIONAL_BUNDLE_TOOL_NAMES = new Set(guard.OPTIONAL_BUNDLE_TOOL_NAMES ?? []);
 
 /** ① 守卫名单里的名字必须真实存在，否则 restrict 抛错被吞、限制静默失效。 */
 const fabricated = [...guarded]

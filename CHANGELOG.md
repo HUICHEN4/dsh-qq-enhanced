@@ -3,6 +3,16 @@
 本仓库（qq-bridge-enhanced）基于上游 [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) `v0.2.0-r3`。
 上游更早的版本历史见 [docs/guides/DSH_020_ADAPTATION.md](docs/guides/DSH_020_ADAPTATION.md) 与上游 Release 页面。
 
+## v1.1.4 —— 2026-12-03
+
+**预设自带 MCP（每轮少背约 5K token）**、**工具名对账修好**、**说话更像群里打字**。
+发布说明：[docs/release/RELEASE_NOTES_v1.1.4.md](docs/release/RELEASE_NOTES_v1.1.4.md)。
+
+### 升级注意（从 v1.1.3）
+- 跑一次 `node scripts/setup-dsh.mjs` 清掉旧版写进 Host 层的三个 MCP 条目（改由聊天预设自带），然后重启 DSH。
+- 改过 `dsh/agent-presets/` 的话先 `node scripts/build-agent-preset-patches.mjs`。
+- 桥接重启一次才会用上新提示词；`config.json` 不用动。
+
 ## v1.1.3 —— 2026-11-12
 
 **人格提示词瘦身（1,647→865 字）**、**唤醒带上「你最近说过」**、**等待预算记账修复**、**发布卫生**。

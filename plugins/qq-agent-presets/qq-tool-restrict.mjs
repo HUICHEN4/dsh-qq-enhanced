@@ -139,11 +139,9 @@ const LOCAL_EXECUTION_TOOLS = [
   // 已装但当前未进 bundles 的插件（一旦加回就是新口子）
   'dev_mode_set', 'dev_mode_status', 'dev_mode_subagent',
   // 2026-11-06 针对 DSH 0.2.2-rc.1 重新对账（0.2.1 时代名单之外的新工具面）。
-  //  ① dsh-ops 0.5.0：ops_* 全家（shell、读写、移动/删除、补丁、PDF/表格）
-  'ops_bash', 'ops_discover_tools', 'ops_glob', 'ops_grep', 'ops_inspect_local_file',
-  'ops_read_files', 'ops_result', 'ops_read_pdf', 'ops_read_docx', 'ops_read_table',
-  'ops_replace', 'ops_write_file', 'ops_edit_file', 'ops_diff', 'ops_stat',
-  'ops_copy', 'ops_move', 'ops_remove',
+  //  ① dsh-ops 的 ops_* 全家已删（2026-11-26 master 确认该插件因口碑早已卸载，
+  //     名字永远不会注册）。保留悬空名只会让 restrict 每次抛错被吞；若哪天装回来，
+  //     `scripts/scan-dsh-tool-names.mjs` 的 ② 会把它们当「未覆盖的危险名」报出来。
   //  ② dsh-tool-terminal：交互式终端会话（等于 shell 的另一张皮）
   'terminal_open', 'terminal_close', 'terminal_list', 'terminal_read', 'terminal_send', 'terminal_signal',
   //  ③ 0.2.2 新增的会话查询 / git 工作树 / 市场 / 等 agent
@@ -200,7 +198,7 @@ export const RESTRICTED_TOOL_NAMES = Object.freeze([...KNOWN_DANGEROUS_GLOBAL_TO
 // 无法区分（假名 = 静默失效，恰恰是这套守卫最怕的失效方式）。
 // 单一权威在这里：test-preset-local-tools.mjs 与 verify-dsh-020-adaptation.mjs 都从这里取。
 export const OPTIONAL_BUNDLE_TOOL_NAMES = Object.freeze([
-  // dsh-ops 的快照/回滚/事故记录（装了该插件才有）
+  // 快照/回滚/事故记录插件（可选 bundle，装了才有）
   'dsh_snapshot', 'dsh_rollback', 'incident_resolved',
   // Codex / Claude Code 子智能体 bundle（0.2.2 的 asar 里已无这两个名字）
   'subagent_codex', 'subagent_claude_code',
@@ -227,6 +225,9 @@ const SAFE_EXACT = new Set([
   // 2026-11-06：与 compress 同属 billion-context 的纯上下文工具——只动本会话的
   // 压缩历史/缓存，不读写文件、不执行命令、不触网。
   'decompress', 'search_context', 'acp_status', 'acp_cache', 'acp_read_original_image',
+  // 2026-11-26：soul-md 的 memory_digest——只把最近对话读给模型生成「记忆变更候选」,
+  // 明确不落盘（写记忆要走 memory_append/memory_rewrite，那两个仍在拒绝名单里）。
+  'memory_digest',
 ])
 
 /**
