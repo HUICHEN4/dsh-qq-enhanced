@@ -91,3 +91,8 @@ audio/
 
 # 本机调教用的人格副本（控制台「另存为副本」生成），不随仓库发布；默认人格是 roles/小鲸鱼.md
 /roles/小鲸鱼-2.md
+
+# 预设 patch 生成物（scripts/build-agent-preset-patches.mjs 的产物）
+# 内容含本机 process.execPath 与仓库绝对路径；预设改动时必然重生成。
+# 用户跑一次 `node scripts/build-agent-preset-patches.mjs` 得到自己那份，无需入库。
+/plugins/qq-agent-presets/presets/*.patch.yml
