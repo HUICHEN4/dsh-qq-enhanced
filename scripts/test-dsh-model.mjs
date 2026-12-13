@@ -144,7 +144,7 @@ test('④ 接口：GET 给出目录；POST 校验后写 config.json 并热生效
   const selected = [];
   let catalogUp = true;
   h.api.callUnary = async (method) => {
-    if (method === 'session.modelCatalog') return catalogUp ? { result: { ok: true, value: CATALOG } } : { result: { ok: false, error: { code: 'gateway/unavailable', message: 'down' } } };
+    if (method === 'models.catalog' || method === 'session.modelCatalog') return catalogUp ? { result: { ok: true, value: CATALOG } } : { result: { ok: false, error: { code: 'gateway/unavailable', message: 'down' } } };
     return { result: { ok: true, value: {} } };
   };
   // 桥接跑在 VM 里，对象原型和测试这边不是同一个，先转成普通对象再比较

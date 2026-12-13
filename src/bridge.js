@@ -2932,14 +2932,21 @@ async function main() {
   // 这里直接用桥接自己覆写的 callUnary（它本来就是为「不依赖旧版客户端域方法」而存在的），
   // 并保留一次 `session/models` 回落以兼容更老的 DSH。
   const modelCatalogErrorLogged = new Set();
+  // DSH 0.3.0 起模型目录 RPC 换成 `models.catalog`（settings-controller 的 modelController）；
+  // 旧版仍是 `session.modelCatalog`，更老的客户端只有已下线的 `session.models`。
+  // 依次回落，只对「方法不存在」类错误降级，认证 / 超时等错误原样抛出。
+  const CATALOG_METHOD_ABSENT = /not.?found|unknown|unsupported|404|invalid server-response/i;
   async function fetchModelCatalog() {
-    try {
-      return await api.callUnary('session.modelCatalog', {});
-    } catch (error) {
-      const message = String(error?.message ?? error);
-      if (!/not.?found|unknown|unsupported|404|invalid server-response/i.test(message)) throw error;
-      return api.callUnary('session.models', {});
+    let lastError;
+    for (const method of ['models.catalog', 'session.modelCatalog', 'session.models']) {
+      try {
+        return await api.callUnary(method, {});
+      } catch (error) {
+        lastError = error;
+        if (!CATALOG_METHOD_ABSENT.test(String(error?.message ?? error))) throw error;
+      }
     }
+    throw lastError;
   }
   // 模型目录缓存（60 秒 TTL、并发去重、3 秒超时）：控制台下拉、保存校验、会话 selectModel 共用。
   const modelCatalogCache = createModelCatalogCache({
