@@ -3,6 +3,43 @@
 本仓库（qq-bridge-enhanced）基于上游 [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) `v0.2.0-r3`。
 上游更早的版本历史见 [docs/guides/DSH_020_ADAPTATION.md](docs/guides/DSH_020_ADAPTATION.md) 与上游 Release 页面。
 
+## v1.1.5 —— 2026-12-14
+
+**同批消息去重**、**qq_mark_read 默认从工具表收起**、**提示词按实际跑偏收紧**。
+发布说明：[docs/release/RELEASE_NOTES_v1.1.5.md](docs/release/RELEASE_NOTES_v1.1.5.md)。
+
+这次把 v1.1.4 没入库的改动（预设自带 MCP、工具名对账、说话更像群里打字）一并提交，从 v1.1.3 直接升上来的会一次拿全。
+
+### 升级注意（从 v1.1.4）
+- 桥接重启一次就会用上新提示词和默认值；`config.json` 里唯一要看的是新键。
+- 新键 `defaults.markReadTool` 默认 `false`：`qq_mark_read` 从工具表收起，收尾标读改走 `qq_set_wake_config` 的 `throughSeq`。想恢复旧行为就设成 `true`。
+- 从 v1.1.3 升上来的，v1.1.4 那套 `node scripts/setup-dsh.mjs` + `node scripts/build-agent-preset-patches.mjs` 仍然要做。
+
+## 同批消息去重
+
+`sendMessagesV2` 真正发之前先过 `dedupeOutgoing`：去掉空白和标点（`/[\\s，。！？、,.!?…~～·]/g`）后，同一批里重复的文本直接丢，整批都空了就跳过不发，日志里留一行 `发送去重`。
+
+只做同批，跨批重复不拦——那是她自己该发现的。
+
+## qq_mark_read 从工具表收起
+
+新增 `defaults.markReadTool`，和原来的 `markRead` 分开：`markRead` 继续管「收尾时已读回执打到哪」，`markReadTool` 只决定 `qq_mark_read` 这个名字要不要出现在工具表里。默认关掉，收尾统一走 `qq_set_wake_config(throughSeq=…)`：少一个能调错的工具，工具表也短一截。
+
+## 提示词收紧（12-09 ~ 12-12）
+
+- 【别装经历】：不许把没发生过的经历写成第一人称。
+- 【压缩纪律】：压缩不是每轮收尾的仪式，上下文确实吃紧才做。
+- 等待类：`qq_wait_for_messages` 的调用条件收紧，别把等待当轮询。
+- 【收尾】：正常回完不调工具，安静结束；想改唤醒条件再调 `qq_set_wake_config`。
+
+## DSH 0.3.0 适配：自动识别认新登录页
+
+DSH 0.3.0 把未登录的 401 从纯文本 `dsh web authentication required` 改成了 HTML 登录页（`<title>Connect to this Host</title>`）。桥接的端口特征确认只认旧文本，于是把 DSH 的随机端口判成「不是 DSH」，退回 19387，面板显示 DSH 不可用。现在两种特征都认，`src/lib/dsh-endpoint.mjs` 的 `looksLikeDsh`。
+
+## 测试
+
+`node --check src/bridge.js`；`test-dsh-endpoint`（10 项）；`test-agent-preset-patches`、`test-preset-local-tools`、`test-setup-dsh-idempotent`、`test-audit-setup`、`test-audit-regressions` 通过。
+
 ## v1.1.4 —— 2026-12-03
 
 **预设自带 MCP（每轮少背约 5K token）**、**工具名对账修好**、**说话更像群里打字**。

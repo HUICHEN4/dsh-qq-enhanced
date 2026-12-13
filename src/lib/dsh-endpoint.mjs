@@ -135,7 +135,8 @@ async function listDesktopListenPortsUncached({ platform, exec, timeoutMs }) {
   return [];
 }
 
-/** 未登录请求的特征：DSH 对没有凭据的请求回 401 + 固定提示文字。用它确认端口确实是 DSH。 */
+/** 未登录请求的特征：DSH 对没有凭据的请求回 401。0.2.x 是纯文本 `dsh web authentication required`；
+ * 0.3.0 起改回 HTML「Connect to this Host」登录页，所以两种都认。用它确认端口确实是 DSH。 */
 export function looksLikeDsh(url, { timeoutMs = 1500 } = {}) {
   return new Promise((resolve) => {
     let u;
@@ -144,7 +145,7 @@ export function looksLikeDsh(url, { timeoutMs = 1500 } = {}) {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { if (body.length < 4096) body += c; });
-      res.on('end', () => resolve(res.statusCode === 401 && /dsh web authentication required/i.test(body)));
+      res.on('end', () => resolve(res.statusCode === 401 && (/dsh web authentication required/i.test(body) || /<title>\s*Connect to this Host\s*<\/title>/i.test(body))));
     });
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.on('error', () => resolve(false));

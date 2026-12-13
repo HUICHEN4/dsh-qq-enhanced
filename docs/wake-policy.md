@@ -80,7 +80,7 @@
    同日（12:11）还把提示词 `preSleepLine` 里的老指令一起改了：旧版教她「话题还在继续就设 3 分钟监控期」，
    而她一调 `qq_set_wake_config` 就会触发 `endContinuationV2(key,'set_wake_config')` 把接续关掉，
    后面别人说话只能靠一次全新唤醒兜住（12:05–12:10 实测三轮全量唤醒 ¥0.47）。
-   现在只在她明确要睡（`infinite:true`）或改唤醒条件时才调这个工具，普通收尾用 `qq_mark_read` 或不管。
+   现在只在她明确要睡（`infinite:true`）或改唤醒条件时才调这个工具，普通收尾什么都不用调；`qq_mark_read` 从 v1.1.5 起默认不在工具表里，标读走 `qq_set_wake_config` 的 `throughSeq`。
 7. **冷启动跳过** `coldStartSkipMinutes`（默认 180）：距上次唤醒超 3 小时，概率唤醒跳过、群拍一拍跳过
    （私聊不跳），主动机会只打 0.2 折。硬触发不受影响。
 8. **启动补扫** `rescanMissedMentionsV2`：连上后 8 秒扫各群最近 15 条未读，发现 @ 自己/叫自己名字就补一次

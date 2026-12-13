@@ -1,10 +1,10 @@
 # QQ ↔ DeepSeek Harness Bridge (qq-bridge-enhanced)
 
-**Supported systems: Windows · macOS · Linux** (qq-bridge-enhanced v1.1.4 · repository <https://github.com/HUICHEN4/dsh-qq-enhanced>)
+**Supported systems: Windows · macOS · Linux** (qq-bridge-enhanced v1.1.5 · repository <https://github.com/HUICHEN4/dsh-qq-enhanced>)
 
 **English**: [README.en.md](README.en.md) | **中文**: [README.md](README.md)
 
-> **qq-bridge-enhanced v1.1.4** ([HUICHEN4/dsh-qq-enhanced](https://github.com/HUICHEN4/dsh-qq-enhanced)) — a fork of [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) v0.2.0-r3 (with the upstream r4 fixes merged in; origin and licensing in [NOTICE.md](NOTICE.md)).
+> **qq-bridge-enhanced v1.1.5** ([HUICHEN4/dsh-qq-enhanced](https://github.com/HUICHEN4/dsh-qq-enhanced)) — a fork of [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) v0.2.0-r3 (with the upstream r4 fixes merged in; origin and licensing in [NOTICE.md](NOTICE.md)).
 > It turns one QQ account into an "AI group member" driven by DeepSeek Harness (DSH) agents, and runs on **Windows, macOS and Linux**.
 > Most documentation is in Chinese: the step-by-step deployment guide is [docs/DSH_DEPLOYMENT.md](docs/DSH_DEPLOYMENT.md), the changelog is [CHANGELOG.md](CHANGELOG.md),
 > and the documentation index is [docs/README.md](docs/README.md).
@@ -19,6 +19,8 @@ QQ friends/groups become DSH conversations, and agent replies (including questio
 | Feature | In one line | Doc (Chinese) |
 | --- | --- | --- |
 | **Windows + macOS + Linux** | All three systems have a no-window launcher; the backend just needs to speak OneBot v11 | [DSH_DEPLOYMENT.md](docs/DSH_DEPLOYMENT.md) |
+| **Same-batch dedupe (v1.1.5)** | Identical texts inside one send batch are dropped after stripping punctuation and whitespace; a batch that becomes empty is not sent; cross-batch repeats are not merged | [CHANGELOG.md](CHANGELOG.md) |
+| **Read-mark tool hidden by default (v1.1.5)** | `defaults.markReadTool=false` keeps `qq_mark_read` out of the tool list; read-marking goes through `qq_set_wake_config(throughSeq)` | [CHANGELOG.md](CHANGELOG.md) |
 | **Interface platform** | `interface-platform/` (in this repo): a unified access layer between the bridge and QQ backends. Discovers accounts from the backend's folder, can serve SnowLuma and NapCat at the same time, and leaves room for WeChat / Discord / KOOK connectors later | [interface-platform/README.md](interface-platform/README.md) |
 | **Control center** | One local web page for the bridge, the interface platform and the QQ backends: start/stop buttons (QQ backends are only ever started by you), version and update checks, the NapCat login QR code shown right on the page, an overall status bar | [CONTROL_CENTER.md](docs/guides/CONTROL_CENTER.md) |
 | Cross-group identity | People are identified by QQ number only — same person, different group nicknames, still one person; same nickname, different numbers, never merged | [CONTINUITY.md](docs/guides/CONTINUITY.md) |

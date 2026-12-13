@@ -851,6 +851,7 @@ function loadConfig() {
         getActiveMembers: true,
         setWakeConfig: true,
         markRead: true,
+        markReadTool: false,
         memory: true,
         getImages: true,
         getForwardMsg: true,
@@ -983,6 +984,7 @@ function loadConfig() {
     getActiveMembers: true,
     setWakeConfig: true,
     markRead: true,
+    markReadTool: false,
     memory: true,
     slangQuery: true,
     slangSubmit: true,
@@ -5881,7 +5883,7 @@ async function main() {
             const stV2 = getSocialV2State(key);
             tokenLine = `【会话令牌】${stV2.agentToken}（调用二代状态/发送工具时请在参数中带上此令牌）\n\n`;
           }
-          const promptText = `${roleLine}${tokenLine}【后台控制端提醒】（来自控制台/管理端，不是群友消息）\n${message}\n\n这是后台给你的引导或提醒，请据此调整你的行为。绝对不要复述、转发或原样发送这条后台提醒，也不要发送其中的会话令牌；它只用于你内部调整行为。${isV2 ? '当前是二代仿真模式：你的文本输出不会自动发送到 QQ；如果需要在群里发言，请使用发送工具（qq_send_message / qq_reply）。如果不需要发言，可以 qq_mark_read 或 qq_set_wake_config 收尾。' : '如果不需要在群里发言，请不要输出会发到 QQ 的内容。'}`;
+          const promptText = `${roleLine}${tokenLine}【后台控制端提醒】（来自控制台/管理端，不是群友消息）\n${message}\n\n这是后台给你的引导或提醒，请据此调整你的行为。绝对不要复述、转发或原样发送这条后台提醒，也不要发送其中的会话令牌；它只用于你内部调整行为。${isV2 ? '当前是二代仿真模式：你的文本输出不会自动发送到 QQ；如果需要在群里发言，请使用发送工具（qq_send_message / qq_reply）。如果不需要发言，就不用调工具收尾；想改下次唤醒条件再调 qq_set_wake_config 并带 throughSeq。' : '如果不需要在群里发言，请不要输出会发到 QQ 的内容。'}`;
           let sessionId = null;
           let popSilent = null;
           try {
@@ -5944,7 +5946,7 @@ async function main() {
             merged.autoReplyCheckMs = Number.isFinite(n) ? Math.max(1000, Math.round(n)) : (current.autoReplyCheckMs ?? 30000);
           }
           // tools：只接受布尔开关
-          const toolFlags = ['getPrompt', 'getUnread', 'getRecent', 'socialState', 'sendGroup', 'sendPrivate', 'reply', 'sendBurst', 'sendMessage', 'waitMessages', 'feedback', 'getMyRecent', 'getMessageDetail', 'getActiveMembers', 'setWakeConfig', 'markRead', 'memory', 'slangQuery', 'slangSubmit', 'getImages', 'getForwardMsg', 'sendPoke', 'listStickers', 'getStickerImage', 'sendSticker', 'setStickerRemark', 'stickerNote', 'collectSticker', 'getSelfImage', 'personProfile', 'requestMode', 'crossGroup', 'ownerRelay', 'ownerGroupAccess', 'webImage', 'sendVoice'];
+          const toolFlags = ['getPrompt', 'getUnread', 'getRecent', 'socialState', 'sendGroup', 'sendPrivate', 'reply', 'sendBurst', 'sendMessage', 'waitMessages', 'feedback', 'getMyRecent', 'getMessageDetail', 'getActiveMembers', 'setWakeConfig', 'markRead', 'markReadTool', 'memory', 'slangQuery', 'slangSubmit', 'getImages', 'getForwardMsg', 'sendPoke', 'listStickers', 'getStickerImage', 'sendSticker', 'setStickerRemark', 'stickerNote', 'collectSticker', 'getSelfImage', 'personProfile', 'requestMode', 'crossGroup', 'ownerRelay', 'ownerGroupAccess', 'webImage', 'sendVoice'];
           if (body.tools && typeof body.tools === 'object') {
             merged.tools = { ...(current.tools ?? {}), ...body.tools };
             for (const k of toolFlags) {
@@ -6202,7 +6204,7 @@ async function main() {
             getMessageDetail: 'qq_get_message_detail',
             getActiveMembers: 'qq_get_active_members',
             setWakeConfig: 'qq_set_wake_config',
-            markRead: 'qq_mark_read',
+            markReadTool: 'qq_mark_read',
             memory: 'qq_memory_append / qq_memory_query / qq_memory_remove / qq_memory_clear',
             slangQuery: 'qq_slang_query',
             slangSubmit: 'qq_slang_submit',
@@ -9970,10 +9972,34 @@ async function main() {
     return delays;
   }
 
+  // 2026-12-07：只做同批去重——一次调用里重复的文本直接丢；跨批重复交给她自己发现后撤回。
+  function normalizeSendText(s) {
+    return String(s ?? '').replace(/[\s，。！？、,.!?…~～·]/g, '');
+  }
+  function dedupeOutgoing(key, messages) {
+    const kept = [];
+    const seen = new Set();
+    for (const msg of messages) {
+      const n = normalizeSendText(msg);
+      if (!n) continue;
+      if (seen.has(n)) {
+        log('发送去重：丢弃同批重复内容 (' + key + ')「' + String(msg).slice(0, 20) + '」');
+        continue;
+      }
+      seen.add(n);
+      kept.push(msg);
+    }
+    return kept;
+  }
   function sendMessagesV2(key, messages, delays, replyToMessageId, atUserId = null) {
+    const outMsgs = dedupeOutgoing(key, messages);
+    if (outMsgs.length === 0) {
+      log('发送去重：整批都是空内容，已跳过 (' + key + ')');
+      return Promise.resolve([]);
+    }
     // 先审计整批：令牌可能被拆成多段，每段都短于逐条闸门的 12 字符窗口，
     // 单条检查会全部放行、QQ 上拼起来就是完整 token。必须在发第一条前拒绝。
-    if (hasKnownTokenFragment(messages.join(''))) {
+    if (hasKnownTokenFragment(outMsgs.join(''))) {
       log(`发送内容包含会话令牌，已阻止整批发送 (${key})`);
       return Promise.reject(new Error('发送内容包含会话令牌，已阻止发送'));
     }
@@ -9981,8 +10007,8 @@ async function main() {
     const [kind, id] = key.split(':');
     const sent = [];
     const failed = [];
-    for (let i = 0; i < messages.length; i++) {
-      const msg = messages[i];
+    for (let i = 0; i < outMsgs.length; i++) {
+      const msg = outMsgs[i];
       const useReply = i === 0 ? replyToMessageId : null;
       const useAt = i === 0 ? atUserId : null;
       sendChain = sendChain
@@ -10015,7 +10041,7 @@ async function main() {
     }
     return sendChain.then(() => {
       if (failed.length > 0) {
-        const err = new Error(`QQ 发送失败 ${failed.length}/${messages.length} 条：${failed[0]?.message ?? '未知错误'}`);
+        const err = new Error(`QQ 发送失败 ${failed.length}/${outMsgs.length} 条：${failed[0]?.message ?? '未知错误'}`);
         err.sent = sent.slice();
         throw err;
       }
@@ -11390,7 +11416,7 @@ async function main() {
       scheduledNotes.take(key);
       wakeSnapshot = buildWakeSnapshotV2(key);
       if (wakeSnapshot) {
-        promptText += `\n\n【本次消息快照】\n${JSON.stringify(wakeSnapshot)}\n以上消息已提供，无需重复查询；partial=true 时用 qq_get_unread_messages(afterSeq=readThroughSeq) 继续读取。先处理当前消息；回复前如需确认后续补充，用 qq_wait_for_messages(purpose="reply") 补足短静默，已安静够久会立即返回，不要先长等。收尾只确认你已处理的 readThroughSeq（本地 seq，非 QQ messageId），传给 qq_mark_read 或 qq_set_wake_config 的 throughSeq；新到消息留待处理。`;
+        promptText += `\n\n【本次消息快照】\n${JSON.stringify(wakeSnapshot)}\n以上消息已提供，无需重复查询；partial=true 时用 qq_get_unread_messages(afterSeq=readThroughSeq) 继续读取。先处理当前消息；回复前如需确认后续补充，用 qq_wait_for_messages(purpose="reply") 补足短静默，已安静够久会立即返回，不要先长等。收尾只确认你已处理的 readThroughSeq（本地 seq，非 QQ messageId）；发过消息的话桥接已自动标读；没发消息、只想标读或收工，就用 qq_set_wake_config 一并带 throughSeq；新到消息留待处理。`;
       }
     }
     const modelText = withSlangContext(withHandover(key, promptText), { slang: blockPlan?.slang });
@@ -12188,8 +12214,8 @@ async function main() {
   }
 
   // ---- 话题接续（2026-11-05，master m04232；2026-11-06 改为交给她判，m04843）----
-  // 她回完话 → 15 分钟冷场接续期：期间群里的新消息按 12s（她沉默时 60s）合批「追加」到同一个会话
-  // （轻量 prompt，不重建记忆/规则/黑话块）；接不接由她看完自己定，冷场满 15 分钟自然待机。
+  // 她回完话 → 接续期（时长见 topicContinuity.idleWindowMs）：期间群里的新消息按 12s（她沉默时 60s）合批「追加」到同一个会话
+  // （轻量 prompt，不重建记忆/规则/黑话块）；接不接由她看完自己定，冷场满 idleWindowMs 自然待机。
   const continuationTimers = new Map(); // key -> timer（不能塞进 state：saveSocialV2State 会 JSON.stringify）
   const continuationRetries = new Map(); // key -> 连续忙重试次数
 
@@ -12902,19 +12928,21 @@ async function main() {
       ? `【称呼】master 只有一个人：QQ ${ownerQQ}。其他人一律叫「你」或昵称；@ 你、向你提问的人不一定是 master，别叫错。\n\n`
       : '';
     // 工具纪律（2026-11-04）：每轮多一次工具往返=整段上下文多读一遍，是主要开销来源。
-    const toolLine = '【工具纪律】未读消息已经按条列在下面（最多 12 条，标了 partial 才是没给全），默认不用再调 qq_get_unread_messages；只有想确认思考期间又来了什么新消息时才调，且一次拿够（limit 给足），别逐条 qq_get_message_detail 来回问；发完消息桥接已经替你标读并挂好接续，不用再调 qq_mark_read 收尾；收尾默认不用调工具——接续还在盯就继续盯，断开的话桥接会兜底挂 3 分钟观察窗，想改唤醒条件才调一次 qq_set_wake_config（带 throughSeq，标读+设配置一次完成），不要先 qq_mark_read 再来设配置——那是两次往返；qq_wait_for_messages 不是默认动作，只有确实在等对方补话时才用（同一回合最多 2 次或累计 90 秒，超了会返回 budgetExhausted，那就直接收尾，新消息由接续叫醒）；报错别原地重试，同一件事失败两次就换法子，别连着重试；群里出现你不确定含义的词/梗时，可以自己用 mcp__web-search-safe__web_search 去查，不限次数；但只在"这轮回复确实得用到它"时才查，查到就用、别复述来源、别把搜索结果念出来，查不到就直接说不知道或者问对方，别编；同时用 qq_slang_submit 把它提交到管理员的待研究列表（每次唤醒最多提交 1~2 个，拿不准就别交——管理员会人工筛选）。\n\n';
+    const toolLine = '【工具纪律】未读消息已经按条列在下面（最多 12 条，标了 partial 才是没给全），默认不用再调 qq_get_unread_messages；只有想确认思考期间又来了什么新消息时才调，且一次拿够（limit 给足），别逐条 qq_get_message_detail 来回问；发完消息桥接已经替你标读并挂好接续；收尾默认不用调工具——接续还在盯就继续盯，断开的话桥接会兜底挂 3 分钟观察窗，想改唤醒条件才调一次 qq_set_wake_config（带 throughSeq，标读+设配置一次完成），不要先把标读和设配置拆成两次——那是两次往返；qq_wait_for_messages 不是默认动作：只有对方话头明显没说完、你确定要接第二句时才蹲一次；蹲着发现群里已经有人接了话、或者等不到人，立刻收尾交给接续盯，别硬蹲满 30 秒（同一回合最多 2 次或累计 90 秒，超了会返回 budgetExhausted，那就直接收尾）；报错别原地重试，同一件事失败两次就换法子，别连着重试；群里出现你不确定含义的词/梗时，可以自己用 mcp__web-search-safe__web_search 去查，不限次数；但只在"这轮回复确实得用到它"时才查，查到就用、别复述来源、别把搜索结果念出来，查不到就直接说不知道或者问对方，别编；同时用 qq_slang_submit 把它提交到管理员的待研究列表（每次唤醒最多提交 1~2 个，拿不准就别交——管理员会人工筛选）。\n\n';
     const noteLine = '【记人】遇到新面孔、被人纠正、或对方明确自述（名字/称呼/脾气/习惯/雷点）时，用 qq_note_person 记一条，一句话说清、不超过120字、同一件事别重复记；没把握就宁可先不记，别为了记而记。\n\n';
     const stickerCfg = cfg.socialV2?.sticker ?? {};
     const stickerFull = stickerBlockTextV2();
     // 表情块和上次一样时只放一行（见 src/prompt-blocks.js）；没有计划（测试、旧调用方）时照旧完整给
     const stickerLine = !stickerFull ? '' : (blockPlan?.sticker && !blockPlan.sticker.full ? `${BLOCK_REFS.sticker}\n\n` : `${stickerFull}\n\n`);
     const preSleepMs = Math.max(0, Number(cfg.socialV2?.wake?.preSleepWaitMs) || 300000);
+    const contCfg = continuationCfg();
+    const contIdleMin = Math.max(1, Math.round(contCfg.idleWindowMs / 60000));
     const proactiveLine = '【积极性】不要习惯性潜水：有你能接的话题就主动参与，偶尔插一句别人的话题也很正常；只有确实没话可说、对方已明确结束、或长时间没人说话时才潜水。\n\n';
     const replyTiming = replyTimingV2(st);
     const replyLine = `【首回复节奏】先处理已有消息，完整的问题及时回答。需要确认对方是否继续补充时，用 qq_wait_for_messages(purpose="reply", quietMs=${replyTiming.quietMs})；从最后来信计时，合批和读提示词的耗时也算，目前还差约 ${Math.ceil(replyTiming.remainingQuietMs / 1000)} 秒静默。已安静够久可直接回，工具也会立即返回并补上思考期间的新消息。只有明确没说完、你确实要等下文时，才用普通 messages 长等待。\n\n`;
     // 2026-11-06：收尾指令对齐接续机制。旧版教她「话题还在继续就设 3 分钟监控期」，
     // 但她一调 qq_set_wake_config 接续就被结束，后面别人说话只能靠一次全新唤醒兜住（贵十倍）。
-    const preSleepLine = `【收尾】大多数时候收尾不用调任何工具：桥接会自动盯着——你刚说完话就进接续期（冷场 15 分钟、沉默时 60 秒一批），有人接着聊会继续追加给你，连续 3 批都不需要你开口就自动收工。所以别为了「怕错过」去设监控期，也别在话题还在继续时调 qq_set_wake_config——那会把接续关掉，后面别人说话你就得靠一次全新唤醒，贵一个数量级。刚回复完也不要切潜水——接续期里你就是醒着的，想休息什么都不用做，接续自己会冷掉。只有两种时候才调 qq_set_wake_config：① 你明确要去睡了、或长时间不打算接话，设 mode:"diving", infinite:true 并保留 @/名字/提问等触发；② 想改唤醒条件（关键词、指定成员）。没发消息、只是想收工但愿意被叫醒，才用 qq_mark_read 标读；发过消息的话桥接已经替你标了，再调一次是白花一步。\n\n`;
+    const preSleepLine = `【收尾】大多数时候收尾不用调任何工具：桥接会自动盯着——你刚说完话就进接续期（冷场 ${contIdleMin} 分钟、沉默时 60 秒一批），有人接着聊会继续追加给你，连续 3 批都不需要你开口就自动收工。所以别为了「怕错过」去设监控期，也别在话题还在继续时调 qq_set_wake_config——那会把接续关掉，后面别人说话你就得靠一次全新唤醒，贵一个数量级。刚回复完也不要切潜水——接续期里你就是醒着的，想休息什么都不用做，接续自己会冷掉。只有两种时候才调 qq_set_wake_config：① 你明确要去睡了、或长时间不打算接话，设 mode:"diving", infinite:true 并保留 @/名字/提问等触发；② 想改唤醒条件（关键词、指定成员）。没发消息、只是想收工但愿意被叫醒，就用 qq_set_wake_config 带 throughSeq 一次完成；发过消息的话桥接已经替你标了，不用再单独标读。\n\n`;
     const lastMsg = [...(Array.isArray(st.recentMessages) ? st.recentMessages : [])].reverse().find((m) => m && !m.isSelf);
     const lastAiMin = st.lastAiReplyAt ? Math.max(0, Math.round((Date.now() - Number(st.lastAiReplyAt)) / 60000)) : null;
     const statusBits = [`未读 ${(st.unread || []).length} 条`];
@@ -12927,7 +12955,12 @@ async function main() {
     const selfRecentText = selfRecent.map((m) => `「${String(m.text || m.plain || "").replace(/\s+/g, " ").slice(0, 40)}」`).join(" / ");
     const selfRecentLine = selfRecentText ? `【你最近说过】${selfRecentText}——别复读这些开头和句式，同一个意思换个说法。\n\n` : "";
     // 2026-11-25：master 反馈"金句率太高、每条都太完整"。真人打字的特征是不完整、没标点、废话多。
-    const styleLine = '【说话】像群里的人那样打字：短句为主，标点能省就省，别每条都逗号句号齐全。不是每句都得说到点子上——「啊？」「等下」「行」这种没信息量的回应很正常。可以只说半句，想到再补一条（qq_send_message 的 messages 传数组就能连发两条，真来劲了就传两条短的，别每次都憋成一段）。最容易露馅的是每条都像能截图转发的金句：一天里偶尔一句就够，多数时候平平常常地说。\n\n';
+    const styleLine = '【说话】像群里的人那样打字。长度要有起伏：一半的回应是「嗯」「行」「哦」「草」「真的假的」这种一两个字就完事的；讲你懂的东西（器材、游戏、技术）时允许一口气三四句、五六十个字，别每次都压成八个字的金句——真人不会每条都刚好一个长度。一轮里最多一句俏皮的反击，剩下的用平话：「那确实」「我看看」「不知道」「没听过」。认怂、夸人、说「我也这么想」都可以。看不懂就说不懂，没听过就说没听过，更不许把别人的问题复述一遍当回答。想问就具体问（哪张图、哪个版本、你试过没），别拿反问收尾，连续两条不许都是问句。这些句式禁掉：「X 又不是 Y」这种对仗、「就你…」「就这」这种开口即评价；也别连着两条套同一个模子。想到哪打到哪，偶尔漏个标点、打个错别字都没关系。\n\n';
+    // 2026-12-09：master 发现面板里她的输出只剩省略号——她把正文当「内部输出」垫了占位（12-19 压缩后开始，越垫越顺）。
+    // 2026-12-11：master 反馈群里"装玩家"——她用第一人称讲战雷（"主力空历""号不借""我睡了/睡不着"），全是编的经历。
+    const playerLine = '【别装经历】聊游戏、器材、比赛这些，按你真正知道的说——规则、手感、版本差异都可以讲；但别把自己说成玩过、有号、上过分的人："我主力空历""号不借""我昨晚打了一局"这种一句都别编，被问"你玩不玩"就直说你不玩、只是知道这些。身体上的事（困了、睡不着、吃了什么、去了哪）同样别装，问你你就说不清楚或者直接岔开。拿不准就说不确定。\n\n';
+    const compressLine = '【压缩纪律】要压缩就一次圈够——至少八到十条消息、合起来够长，一次成；别挑两三条小消息反复试，那点内容不够数，必然被拒，白烧一步。失败一次就别拿同样的范围重来：要么圈得更宽，要么这轮干脆不压。压完先接着聊，别紧接着再压第二次。\n\n';
+    const bodyLine = '【最后一条，关于正文】你发到群里的每句话都通过 qq_send_message 的 messages 参数走，参数以外的正文没人看、也不会发出去，那些字只是留在面板上给主人翻记录用的。想说就随口记一两句——刚回了什么、在等谁接话、看到什么有意思的，多几个字少几个字都行，不用每轮都写，没话就空着收尾。唯一别做的是拿省略号、纯标点、空行、「（无）」来充数：那东西在面板上会渲染成一串点，看着像坏了。\n\n';
     const wc = st.wakeConfig || {};
     const wcTr = wc.triggers || {};
     const wcMode = wc.mode === 'active' ? '活跃' : '潜水';
@@ -12947,14 +12980,13 @@ async function main() {
     const identityLine = selfIdentityTextV2();
     const initialPromptText = reason === 'bootstrap' ? formatInitialPromptV2(key) : '';
     const initialPromptLine = initialPromptText ? `${initialPromptText}\n\n` : '';
-    // 接续（2026-11-05 / 11-06）：她回完话桥接让她「醒着」，冷场 15 分钟才自然睡。
-    const contCfg = continuationCfg();
+    // 接续（2026-11-05 / 11-06）：她回完话桥接让她「醒着」，冷场满 idleWindowMs 才自然睡。
     const continuationLine = `【接续】你发完言后，桥接会让你「醒着」：这段时间群里新到的消息都会以【接续】的形式直接追加给你——不重建上下文、不重发记忆和规则，比重新唤醒便宜得多。**接不接由你自己判断**：想聊就聊；觉得换了话题或者插不上话，就看着不出声，桥接不会因为你没吭声再叫你。**注意**：你连着 ${contCfg.maxSilentBatches} 批没开口，桥接就当你下班了，之后要等下次点名（@/名字/关键词/提问/拍一拍）才会再醒——想继续跟着看，就隔一会儿应一声，哪怕只丢个表情。你不说话时它会把节奏放慢到 60 秒一批，省着点花。想主动结束就直接说「去睡了」或「晚安」，桥接会真的让你睡一阵子。\n\n`;
     const usageToday = dailyUsage();
     const budgetLine = usageToday.estCny >= contCfg.dailySoftBudgetCny
       ? `【今天聊了不少】今天在这边的花费估算约 ¥${usageToday.estCny.toFixed(1)}（软线 ¥${contCfg.dailySoftBudgetCny}）。想歇就歇，不用硬撑着当劳模；把 qq_set_wake_config 设成深潜就可以去睡了。\n\n`
       : '';
-    const base = roleLine + identityLine + tokenLine + initialPromptLine + masterLine + toolLine + noteLine + memoryHintLine + proactiveLine + stickerLine + replyLine + statusLine + selfRecentLine + styleLine + wakeLine + memoryLine + peopleLine + participationLine + continuationLine + budgetLine + preSleepLine;
+    const base = roleLine + identityLine + tokenLine + initialPromptLine + masterLine + toolLine + compressLine + noteLine + memoryHintLine + proactiveLine + stickerLine + replyLine + statusLine + selfRecentLine + styleLine + playerLine + wakeLine + memoryLine + peopleLine + participationLine + continuationLine + budgetLine + preSleepLine + bodyLine;
     if (reason === 'bootstrap') {
       return `${base}【引导唤醒】你已接入 QQ 会话 ${key}。\n当前是二代仿真模式：你的文本输出不会自动发送到 QQ，所有发言必须通过工具完成。\n请先调用 qq_get_prompt 查看角色、推荐值、可用工具和状态；有待回应的消息先按首回复节奏处理，最后才用 qq_set_wake_config 设置你希望如何被唤醒。`;
     }
@@ -12962,29 +12994,29 @@ async function main() {
       return `${base}【唤醒】${key}\n原因：你设置的有限潜水时间已到；在你规定的时间内没有任何一项条件被触发，只是因为时间到了所以你被唤醒。\n你可以查看消息，或继续设置新的唤醒条件。`;
     }
     if (reason === 'replyCheck') {
-      return `${base}【回复检查】${key}\n原因：你刚刚发送过消息，现在回来检查是否有人回复。\n已有回复时先看消息，需要短静默就用 qq_wait_for_messages(purpose="reply") 判断对方是否说完；如果没人回你，直接用 qq_mark_read 或 qq_set_wake_config 收尾即可，不需要先长等观察：桥接会在后台记录新消息，有人说话会照常唤醒你。`;
+      return `${base}【回复检查】${key}\n原因：你刚刚发送过消息，现在回来检查是否有人回复。\n已有回复时先看消息，需要短静默就用 qq_wait_for_messages(purpose="reply") 判断对方是否说完；如果没人回你，不用调工具收尾：桥接会在后台记录新消息，有人说话会照常唤醒你；想改唤醒条件再调 qq_set_wake_config（带 throughSeq），不需要先长等观察：桥接会在后台记录新消息，有人说话会照常唤醒你。`;
     }
     if (reason === 'proactiveCheck') {
-      return `${base}【主动机会】${key}\n原因：群里已经安静了一段时间，这是一次你可以主动冒泡的机会。\n优先主动开个话题、追问上次没聊完的事、分享一个刚想到的想法；如果一时想不到，可以用 mcp__web-search-safe__web_search 搜一下当前热点/时事/网络热梗，再结合记忆里的群友兴趣挑一个自然角度。只要内容自然，就大胆开口；如果实在没话想说，再安静收尾（qq_mark_read 或 qq_set_wake_config）。`;
+      return `${base}【主动机会】${key}\n原因：群里已经安静了一段时间，这是一次你可以主动冒泡的机会。\n优先主动开个话题、追问上次没聊完的事、分享一个刚想到的想法；如果一时想不到，可以用 mcp__web-search-safe__web_search 搜一下当前热点/时事/网络热梗，再结合记忆里的群友兴趣挑一个自然角度。只要内容自然，就大胆开口；如果实在没话想说，再安静收尾（不用调工具；想改唤醒条件再调 qq_set_wake_config 并带 throughSeq）。`;
     }
     if (String(reason).startsWith('memberJoin')) {
       const category = String(reason).split(':')[1] || '';
-      return `${base}【唤醒】${key}\n原因：有人加入了本群（见未读里的 [入群] 事件）。\n${joinWakeInstruction(category)}\n看完再决定：想打招呼就自然说一句；不想就安静收尾（qq_mark_read 或 qq_set_wake_config）。`;
+      return `${base}【唤醒】${key}\n原因：有人加入了本群（见未读里的 [入群] 事件）。\n${joinWakeInstruction(category)}\n看完再决定：想打招呼就自然说一句；不想就安静收尾（不用调工具；想改唤醒条件再调 qq_set_wake_config 并带 throughSeq）。`;
     }
     if (reason === 'roleRefresh') {
-      return `${base}【唤醒】${key}\n原因：管理员更新了你的角色卡（见最上面的【角色卡已更新】）。这次唤醒主要是让你读到新卡。\n看一眼未读：有该回的就按新卡的语气自然地回；没有就直接安静收尾（qq_mark_read 或 qq_set_wake_config）。不要为了换卡专门发言，也不要提起换卡这件事。`;
+      return `${base}【唤醒】${key}\n原因：管理员更新了你的角色卡（见最上面的【角色卡已更新】）。这次唤醒主要是让你读到新卡。\n看一眼未读：有该回的就按新卡的语气自然地回；没有就直接安静收尾（不用调工具；想改唤醒条件再调 qq_set_wake_config 并带 throughSeq）。不要为了换卡专门发言，也不要提起换卡这件事。`;
     }
     if (reason === 'silenceEnded') {
       return `${base}【唤醒】${key}\n原因：定时静默刚结束；静默期间有人直接找过你（@、叫名字、提问、拍一拍或私聊），消息都在未读里。\n先看未读，挑仍然值得回应的自然地回；已经过去很久、话题早就变了的不用硬接。`;
     }
     if (reason === 'scheduled') {
-      return `${base}【唤醒】${key}\n原因：管理员事先登记的定时任务到点了（见文末【定时任务】）。\n先看看会话里此刻的情况，再用发送工具自然地完成它；完成后照常收尾（qq_mark_read / qq_set_wake_config）。`;
+      return `${base}【唤醒】${key}\n原因：管理员事先登记的定时任务到点了（见文末【定时任务】）。\n先看看会话里此刻的情况，再用发送工具自然地完成它；完成后照常收尾（不用调工具；想改下次唤醒条件再调 qq_set_wake_config 并带 throughSeq）。`;
     }
     if (reason === 'ownerRelay') {
       return `${base}【唤醒】${key}\n原因：管理员在私聊里托付你在本群做一件事（见文末【管理员托付】）。\n先看看群里此刻在聊什么，再决定怎么开口最自然。`;
     }
     if (reason === 'poke') {
-      return `${base}【唤醒】${key}\n原因：有人拍了你（或者是管理员拍的）。\n看未读/最近消息里的 [拍一拍] 事件：是拍你的话可以自然回应一句，也可以用 qq_send_poke 回一个拍一拍；不想接就安静收尾（qq_mark_read 或 qq_set_wake_config）。没必要为了拍一拍单独翻半天记录。`;
+      return `${base}【唤醒】${key}\n原因：有人拍了你（或者是管理员拍的）。\n看未读/最近消息里的 [拍一拍] 事件：是拍你的话可以自然回应一句，也可以用 qq_send_poke 回一个拍一拍；不想接就安静收尾（不用调工具；想改唤醒条件再调 qq_set_wake_config 并带 throughSeq）。没必要为了拍一拍单独翻半天记录。`;
     }
     return `${base}【唤醒】${key}\n原因：${reason}\n【行动前】先判断：群里在聊什么？热闹还是冷清？有没有人直接找你？对方说完了吗？你有没有真正想说的？\n如果群聊正热但没人叫你，先掂量你手里有没有能添的一手：有就插一句，没有就安静看——硬垫一句不如不出声，也别一上来就划走。\n【引用：只在必要时用】只有你这条消息指向的人或消息并非最新一条别人的消息，或者你连续的几句话中不同消息指代的是不同的消息或人时，才用 qq_reply 或 qq_send_message 的 replyToMessageId 指向具体那条；其他情况不要引用，别让对方猜。\n你可以调用工具查看未读消息、人设、状态，自行决定是否发言；决定潜水前必须按上面的【沉睡前强制等待】先等够观察窗口。`;
   }
@@ -12996,7 +13028,7 @@ async function main() {
     const st = getSocialV2State(key);
     const tokenLine = `【会话令牌】${st.agentToken}（调用二代状态工具时请在参数中带上此令牌）\n\n`;
     const preSleepMs = Math.max(0, Number(cfg.socialV2?.wake?.preSleepWaitMs) || 300000);
-    return `${roleLine}${identityLine}${tokenLine}【提醒】你还没有完成回合收尾。请调用 qq_set_wake_config 设置下一次唤醒条件（例如继续潜水多久、@/名字/关键词/提问/概率/指定成员等），或者调用 qq_mark_read 表示你看过且决定不接。这是为了防止你忘记收尾后进入“永眠”。不需要先长等观察，直接设置即可：桥接会在后台记录新消息，有人说话会照常唤醒你。`;
+    return `${roleLine}${identityLine}${tokenLine}【提醒】你还没有完成回合收尾。请调用 qq_set_wake_config 设置下一次唤醒条件（例如继续潜水多久、@/名字/关键词/提问/概率/指定成员等），如果只是看过决定不接，不用再调工具；想改唤醒条件就调用 qq_set_wake_config 并带 throughSeq。这是为了防止你忘记收尾后进入“永眠”。不需要先长等观察，直接设置即可：桥接会在后台记录新消息，有人说话会照常唤醒你。`;
   }
 
   async function sendWakePromptV2(key, reason) {
